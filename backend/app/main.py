@@ -1,4 +1,4 @@
-"""Bon Parlé — API (FastAPI). Phase 0 : santé + « Bonjour Brévane » calculé depuis data/."""
+"""Okyla — API (FastAPI) : planning, pièces, déblocages et briefs, calculés depuis data/."""
 import csv
 from pathlib import Path
 
@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 
-app = FastAPI(title="Bon Parlé — API Brévane")
+app = FastAPI(title="Okyla — API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

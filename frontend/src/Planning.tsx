@@ -68,7 +68,7 @@ function Carte({ job, onDebloquer, onRefuser, onReproposer }: { job: Job; onDebl
         ) : o && d.etat !== 'refuse' ? (
           <>
             <ApprovalRequest
-              overline="Pièce Trouvée · proposition de déblocage"
+              overline="Okyla · proposition de déblocage"
               title={`Débloquer le retour chez ${job.client_nom}`}
               description={`${p.libelle} (${p.ref}) est disponible : ${o.lieu}${o.qui ? `, ${o.qui}` : ''}.`}
               risk={o.risque === 'high' ? 'high' : 'low'}

@@ -1,3 +1,9 @@
+# Okyla — le bon technicien, avec la bonne pièce, du premier coup
+
+Produit de notre équipe pour le Kaoly Hackathon 2026 (client : Brévane Froid & Cuisine). Planning des interventions : où est la pièce, qui peut partir maintenant, brief audio pour le technicien. Calculs déterministes sur les données `data/`, déblocages validés par un humain. Journal de l'usage de l'IA : [`docs/JOURNAL_IA.md`](./docs/JOURNAL_IA.md). Le README complet (URL, méthode, limites) sera ajouté au gel du code.
+
+---
+
 # Kaoly Hackathon — Paris 2026
 
 > **⭐ Star this repo & clone it right now to get started:**
