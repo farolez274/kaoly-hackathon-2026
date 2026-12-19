@@ -84,12 +84,12 @@ union all select 'Lyon '||nature, round(avg(montant_ht)), count(*) from fac_ly g
                 src  ht_moyen     n
    IDF intervention     233.0 28206
      IDF reparation    2074.0   205
+Lyon VENTE_MATERIEL    5834.0   107
     Lyon REPARATION    1962.0    64
+       Lyon ACOMPTE    6676.0   125
        Lyon CONTRAT    1375.0   617
   Lyon INSTALLATION   15577.0   125
-       Lyon ACOMPTE    6676.0   125
   Lyon INTERVENTION     203.0  8623
-Lyon VENTE_MATERIEL    5834.0   107
 
 === 4. Revisites/an et heures (trajet + site) — IDF type='revisite'
 select count(*)/2 revisites_an, round(sum(trajet_min+duree_sur_site_min)/60.0/2) heures_an,
@@ -208,3 +208,10 @@ Cellule de refroidissement     91  0.231  0.615
 Fourneau / plaque              45  1.000  1.000
 Hotte d'extraction             29  0.690  0.966
 familles : ['BRAS', 'CHARN', 'COMP', 'CONDO', 'CONTA', 'DETEN', 'ELECV', 'FILTR', 'FLUID', 'GENVA', 'JOINT', 'MOTEX', 'POMPE', 'REGUL', 'RESIS', 'SONDE', 'SURCH', 'VCOND', 'VEVAP']
+
+=== 7. Délai demande -> intervention, P1 (depannages IDF), par formule vs engagement
+     formule  n_P1  mediane_h  p90_h  engagement_h  pct_hors_engagement
+     Confort   680        6.1   87.0          24.0                 21.9
+   Essentiel   653        6.4   68.8          48.0                 11.8
+Hors contrat  5121       16.8  114.4           NaN                  NaN
+     Premium   534       14.7  125.0           4.0                 63.3

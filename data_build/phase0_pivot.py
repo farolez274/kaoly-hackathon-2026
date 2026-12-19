@@ -113,3 +113,25 @@ print(f"référence (famille la plus fréquente partout) : top-1 {(te.famille==b
 g = te.groupby("typ").agg(n=("top1","size"), top1=("top1","mean"), top3=("top3","mean")).round(3).sort_values("n", ascending=False)
 print(g.to_string())
 print("familles :", sorted(d.famille.unique()))
+
+# 7. Délai demande → début d'intervention en P1 (dépannages IDF) par formule de contrat, vs engagement 2026
+#    (conditions_contrats_2026.md : Premium 4 h ; Confort 24 h ouvrées ; Essentiel 48 h ouvrées).
+#    Heures ouvrées = heures calendaires moins 48 h par week-end traversé (approximation : pas de jours fériés).
+import numpy as np
+d7 = c.execute("""select i.date_demande, i.debut_intervention, coalesce(ct.formule,'Hors contrat') formule
+ from int_idf i left join contrats ct on ct.contrat_id=i.contrat_id
+ where i.priorite='P1' and i.type='depannage' and i.debut_intervention is not null""").df()
+def h_ouvrees(a, b):
+    jours = (b.normalize() - a.normalize()).days
+    we = jours - np.busday_count(a.date(), b.date())  # jours de week-end dans [a, b[
+    return (b - a).total_seconds() / 3600 - 24 * we
+d7["h_cal"] = (d7.debut_intervention - d7.date_demande).dt.total_seconds() / 3600
+d7["h_ouv"] = [h_ouvrees(a, b) for a, b in zip(d7.date_demande, d7.debut_intervention)]
+eng = {"Premium": ("h_cal", 4), "Confort": ("h_ouv", 24), "Essentiel": ("h_ouv", 48)}
+rows = []
+for f, g in d7.groupby("formule"):
+    col, lim = eng.get(f, ("h_cal", None))
+    rows.append({"formule": f, "n_P1": len(g), "mediane_h": round(g[col].median(), 1), "p90_h": round(g[col].quantile(.9), 1),
+                 "engagement_h": lim, "pct_hors_engagement": round(100 * (g[col] > lim).mean(), 1) if lim else None})
+print("\n=== 7. Délai demande -> intervention, P1 (depannages IDF), par formule vs engagement")
+print(pd.DataFrame(rows).to_string(index=False))
