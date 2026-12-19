@@ -10,9 +10,9 @@ type Job = {
   contrat: { formule: string; statut: string; actif: boolean } | null
   urgence: { niveau: string; raisons: string[]; retard_h: number | null }
   piece: { ref: string; libelle: string; source: string; candidates: { famille: string; libelle: string; frequence_pct: number; ou: string }[] } | null
-  deblocage: { etat: 'propose' | 'valide' | 'impossible'; valide_le?: string; proposition: Option | null } | null
+  deblocage: { etat: 'propose' | 'valide' | 'impossible' | 'refuse'; valide_le?: string; motif?: string; proposition: Option | null } | null
 }
-type Bandeau = { jobs: number; en_attente_piece: number; debloques: number; peuvent_partir: number; a_commander: number; critiques: number }
+type Bandeau = { jobs: number; en_attente_piece: number; debloques: number; peuvent_partir: number; a_commander: number; refuses: number; critiques: number; depannages_sous_engagement: number }
 
 const COULEUR: Record<string, string> = { Critique: 'bg-red-100 text-red-800', Haute: 'bg-orange-100 text-orange-800', Normale: 'bg-slate-100 text-slate-700', Basse: 'bg-slate-50 text-slate-500' }
 const FILTRES = [
@@ -20,8 +20,12 @@ const FILTRES = [
 ] as const
 const jour = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
 
-function Carte({ job, onDebloquer }: { job: Job; onDebloquer: (id: string) => Promise<void> }) {
-  const [refuse, setRefuse] = useState(false)
+const MOTIFS = ['Pièce gardée pour un autre job', 'Client injoignable', 'Technicien indisponible', 'Autre motif']
+
+function Carte({ job, onDebloquer, onRefuser, onReproposer }: { job: Job; onDebloquer: (id: string) => Promise<void>; onRefuser: (id: string, motif: string) => Promise<void>; onReproposer: (id: string) => Promise<void> }) {
+  const [refusant, setRefusant] = useState(false)
+  const [motif, setMotif] = useState(MOTIFS[0])
+  const [autre, setAutre] = useState('')
   const [erreur, setErreur] = useState<string | null>(null)
   const d = job.deblocage, o = d?.proposition
   const p = job.piece
@@ -49,7 +53,19 @@ function Carte({ job, onDebloquer }: { job: Job; onDebloquer: (id: string) => Pr
       {job.statut === 'en_attente_piece' && p && d && (
         d.etat === 'impossible' ? (
           <p className="rounded-xl bg-amber-50 text-amber-900 p-3 text-sm">En attente de <b>{p.libelle}</b> ({p.ref}) : aucune pièce en stock dans les deux agences, il faut la commander.</p>
-        ) : o && !refuse ? (
+        ) : o && refusant ? (
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+            <label className="block text-sm font-medium">Pourquoi refuser ce déblocage ?
+              <select value={motif} onChange={(e) => setMotif(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2">{MOTIFS.map((m) => <option key={m}>{m}</option>)}</select>
+            </label>
+            {motif === 'Autre motif' && <input value={autre} onChange={(e) => setAutre(e.target.value)} placeholder="Précisez le motif" className="block w-full rounded-lg border border-slate-300 p-2" />}
+            <div className="flex gap-2">
+              <button onClick={() => setRefusant(false)} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm">Annuler</button>
+              <button disabled={motif === 'Autre motif' && autre.trim().length < 2} onClick={() => { setErreur(null); onRefuser(job.planif_id, motif === 'Autre motif' ? autre.trim() : motif).catch((e: Error) => setErreur(e.message)) }} className="rounded-full bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-40">Confirmer le refus</button>
+            </div>
+            {erreur && <p className="text-red-700 text-sm">{erreur}</p>}
+          </div>
+        ) : o && d.etat !== 'refuse' ? (
           <>
             <ApprovalRequest
               overline="Pièce Trouvée · proposition de déblocage"
@@ -64,12 +80,16 @@ function Carte({ job, onDebloquer }: { job: Job; onDebloquer: (id: string) => Pr
               allowAlways={false}
               status={d.etat === 'valide' ? 'approved' : 'pending'}
               onApprove={() => { setErreur(null); onDebloquer(job.planif_id).catch((e: Error) => setErreur(e.message)) }}
-              onDeny={() => setRefuse(true)}
+              onDeny={() => setRefusant(true)}
             />
             {erreur && <p className="text-red-700 text-sm">{erreur}</p>}
           </>
         ) : (
-          <p className="text-sm text-slate-500">Proposition refusée : le job reste en attente de pièce. <button className="underline" onClick={() => setRefuse(false)}>Revoir la proposition</button></p>
+          <div className="text-sm text-slate-600 space-y-1">
+            <p>Proposition refusée ({d.motif}) : le job reste en attente de pièce.</p>
+            <button className="underline" onClick={() => { setErreur(null); onReproposer(job.planif_id).catch((e: Error) => setErreur(e.message)) }}>Reproposer le déblocage</button>
+            {erreur && <p className="text-red-700">{erreur}</p>}
+          </div>
         )
       )}
       {d?.etat === 'valide' && o && (
@@ -89,10 +109,13 @@ export default function Planning() {
   }, [])
   useEffect(charger, [charger])
 
-  const debloquer = async (id: string) => {
-    await apiPost('/planning/' + id + '/debloquer')
-    const r = await apiGet<{ bandeau: Bandeau; jobs: Job[] }>('/planning') // les réservations de stock changent d'un job à l'autre
-    setData(r)
+  const rafraichir = async () => setData(await apiGet<{ bandeau: Bandeau; jobs: Job[] }>('/planning')) // les réservations de stock changent d'un job à l'autre
+  const debloquer = async (id: string) => { await apiPost('/planning/' + id + '/debloquer'); await rafraichir() }
+  const refuser = async (id: string, motif: string) => { await apiPost('/planning/' + id + '/refuser', { motif }); await rafraichir() }
+  const reproposer = async (id: string) => { await apiPost('/planning/' + id + '/reproposer'); await rafraichir() }
+  const reinitialiser = async () => {
+    if (!window.confirm('Effacer tous les déblocages et refus de la démo ?')) return
+    try { await apiPost('/demo/reinitialiser'); await rafraichir() } catch (e) { setErreur((e as Error).message) }
   }
 
   if (erreur) return <div className="space-y-3"><p className="text-red-700">Impossible de charger le planning : {erreur}</p><button onClick={charger} className="rounded-lg bg-slate-900 text-white px-4 py-2">Réessayer</button></div>
@@ -106,7 +129,9 @@ export default function Planning() {
         <p><b className="text-2xl text-green-300">{b.peuvent_partir}</b> peuvent partir maintenant</p>
         <p><b className="text-2xl text-amber-300">{b.a_commander}</b> à commander</p>
         {b.debloques > 0 && <p><b className="text-2xl">{b.debloques}</b> débloqués</p>}
-        <p><b className="text-2xl text-red-300">{b.critiques}</b> en retard sur leur engagement</p>
+        {b.refuses > 0 && <p><b className="text-2xl">{b.refuses}</b> refusés</p>}
+        <p><b className="text-2xl text-sky-300">{b.depannages_sous_engagement}</b> dépannages sous engagement de délai</p>
+        {b.critiques > 0 && <p><b className="text-2xl text-red-300">{b.critiques}</b> en retard sur leur engagement</p>}
       </section>
       <nav className="flex flex-wrap gap-2" aria-label="Filtres">
         {FILTRES.map(([k, l]) => (
@@ -116,7 +141,9 @@ export default function Planning() {
         <button onClick={charger} className="rounded-full px-4 py-2 text-sm bg-white border border-slate-300 ml-auto">Actualiser</button>
       </nav>
       <p className="text-sm text-slate-500">{liste.length} job{liste.length > 1 ? 's' : ''}, du plus urgent au moins urgent (contrat actif et retard sur l'engagement).</p>
-      <div className="space-y-3">{liste.map((j) => <Carte key={j.planif_id} job={j} onDebloquer={debloquer} />)}</div>
+      <p className="text-xs text-slate-500">Retard sur engagement : calculable seulement pour les dépannages dont la date de demande est connue ; les demandes des dépannages du 1er au 5 décembre ne sont pas dans les données.</p>
+      <div className="space-y-3">{liste.map((j) => <Carte key={j.planif_id} job={j} onDebloquer={debloquer} onRefuser={refuser} onReproposer={reproposer} />)}</div>
+      <footer className="pt-4 text-center"><button onClick={reinitialiser} className="text-xs text-slate-400 underline">Réinitialiser la démo</button></footer>
     </div>
   )
 }
