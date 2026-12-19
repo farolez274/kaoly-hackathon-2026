@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: bon-parle-api
+    name: okyla
     runtime: python
     plan: free
     buildCommand: pip install -r backend/requirements.txt && python data_build/build_bundle.py
