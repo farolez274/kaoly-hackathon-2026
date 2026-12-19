@@ -9,7 +9,7 @@ Hackathon Kaoly 2026. Brévane est le **client** (froid et cuisine professionnel
 
 ## 1. Problème
 
-Un dépannage sur cinq (19 %) se termine par « pièce à commander » : le technicien repart, puis revient (4 240 revisites/an en Île-de-France, environ 7 200 h de trajet et de site, délai médian pièce → revisite : 4,1 jours). En parallèle, le standard reçoit environ 46 500 appels par an : un sur cinq est un simple « où en est mon intervention ? » (8 764/an, environ 377 h), et le lundi 8-10 h un appel sur trois est perdu.
+Près d'une intervention sur cinq (19 % des dépannages et revisites à Paris) se termine par « pièce à commander » : le technicien repart, puis revient (4 240 revisites/an en Île-de-France, environ 7 200 h de trajet et de site, délai médian pièce → revisite : 4,1 jours). En parallèle, le standard reçoit environ 46 500 appels par an : un sur cinq est un simple « où en est mon intervention ? » (8 764/an, environ 377 h), et le lundi 8-10 h un appel sur trois est perdu.
 
 ## 2. Solution : deux systèmes
 
@@ -43,8 +43,8 @@ flowchart LR
     end
     E --> S["Décision proposée"]
     S --> V{"Validation humaine<br/>(planificatrice)"}
-    V -- valide / refuse + motif --> A
-    A -- brief --> T["Technicien<br/>(synthèse vocale)"]
+    V -- "valide ou refuse avec motif" --> A
+    A -- "brief" --> T["Technicien<br/>(synthèse vocale)"]
 ```
 
 Qui fait quoi (détail : `docs/JOURNAL_IA.md`) : l'humain décide et valide ; Claude Code (Opus puis Sonnet) écrit l'analyse, les scripts de données, l'API et le front, et ses chiffres sont recalculés par des scripts relançables ; Claude Haiku n'intervient qu'à l'exécution, pour classer l'intention d'un appel.
@@ -62,7 +62,7 @@ Source : `data/` (DuckDB sur les 20 fichiers ; requêtes et résultats dans `dat
 | Perdus SAV sans suite | environ 980/an sans rappel sous 48 h ni intervention sous 30 j ; x 233 € HT (dépannage moyen IDF) = ordre de grandeur de client perdu | proxy |
 | Revisites | 4 240/an, 7 244 h/an (3 396 h trajet + 3 848 h site) | IDF, type = revisite, 20,5 % des interventions |
 | Délai pièce → revisite | médiane 4,1 j (moyenne 5,4 ; P90 11,1) | 4 011 paires, via intervention_origine |
-| 43 jobs en attente de pièce | 15 magasin de l'agence, 8 camion d'un collègue, 7 magasin de l'autre agence, 13 nulle part | croisement stocks magasins et véhicules |
+| 43 jobs en attente de pièce | 15 magasin de l'agence, 8 camion d'un collègue, 7 magasin de l'autre agence, 13 nulle part | croisement stocks magasins et véhicules ; l'écran affiche 29 « peuvent partir » et 14 « à commander » car il réserve le stock : deux jobs ne comptent pas la même dernière pièce |
 | Prédiction de famille de pièce | top-1 30,3 %, top-3 63,7 % (référence naïve : 15,8 % / 34,7 %) | train 5 581 lignes, test 1 861 |
 | Délai P1 vs engagement | Premium : médiane 14,7 h pour 4 h promises, 63,3 % hors engagement ; Confort 21,9 % ; Essentiel 11,8 % | dépannages IDF, délai demande → intervention |
 
