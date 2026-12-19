@@ -15,7 +15,7 @@ export default function App() {
     <main className="min-h-screen bg-slate-50 text-slate-900">
       <div className={`mx-auto p-4 md:p-6 space-y-4 ${p === 'planning' ? 'max-w-4xl' : p === 'allo' ? 'max-w-2xl' : 'max-w-xl'}`}>
         <header className="flex items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold">Okyla</h1>
+          <a href="#/" className="flex items-center gap-2"><img src="/favicon.svg" alt="" className="size-9" /><h1 className="text-2xl font-semibold">Okyla</h1></a>
           <div className="flex items-center gap-2">
             <div role="group" aria-label={t('Langue', 'Language')} className="flex overflow-hidden rounded-full border border-slate-300 bg-white text-sm">
               {(['fr', 'en'] as const).map((l) => (
