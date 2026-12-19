@@ -12,7 +12,8 @@ type Job = {
   piece: { ref: string; libelle: string; source: string; candidates: { famille: string; libelle: string; frequence_pct: number; ou: string }[] } | null
   deblocage: { etat: 'propose' | 'valide' | 'impossible' | 'refuse'; valide_le?: string; motif?: string; proposition: Option | null } | null
 }
-type Bandeau = { jobs: number; en_attente_piece: number; debloques: number; peuvent_partir: number; a_commander: number; refuses: number; critiques: number; depannages_sous_engagement: number }
+type Demande = { id: number; cree_le: string; client_nom: string; equipement: string; message: string; niveau: string; formule: string | null; echeance: string | null; piece_libelle: string | null; piece_ou: string | null; technicien_nom: string | null }
+type Bandeau = { jobs: number; en_attente_piece: number; debloques: number; peuvent_partir: number; a_commander: number; refuses: number; critiques: number; depannages_sous_engagement: number; demandes?: number }
 
 const COULEUR: Record<string, string> = { Critique: 'bg-red-100 text-red-800', Haute: 'bg-orange-100 text-orange-800', Normale: 'bg-slate-100 text-slate-700', Basse: 'bg-slate-50 text-slate-500' }
 const FILTRES = [
@@ -100,16 +101,16 @@ function Carte({ job, onDebloquer, onRefuser, onReproposer }: { job: Job; onDebl
 }
 
 export default function Planning() {
-  const [data, setData] = useState<{ bandeau: Bandeau; jobs: Job[] } | null>(null)
+  const [data, setData] = useState<{ bandeau: Bandeau; jobs: Job[]; demandes: Demande[] } | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const [filtre, setFiltre] = useState<(typeof FILTRES)[number][0]>('attente')
   const charger = useCallback(() => {
     setErreur(null); setData(null)
-    apiGet<{ bandeau: Bandeau; jobs: Job[] }>('/planning').then(setData).catch((e: Error) => setErreur(e.message))
+    apiGet<{ bandeau: Bandeau; jobs: Job[]; demandes: Demande[] }>('/planning').then(setData).catch((e: Error) => setErreur(e.message))
   }, [])
   useEffect(charger, [charger])
 
-  const rafraichir = async () => setData(await apiGet<{ bandeau: Bandeau; jobs: Job[] }>('/planning')) // les réservations de stock changent d'un job à l'autre
+  const rafraichir = async () => setData(await apiGet<{ bandeau: Bandeau; jobs: Job[]; demandes: Demande[] }>('/planning')) // les réservations de stock changent d'un job à l'autre
   const debloquer = async (id: string) => { await apiPost('/planning/' + id + '/debloquer'); await rafraichir() }
   const refuser = async (id: string, motif: string) => { await apiPost('/planning/' + id + '/refuser', { motif }); await rafraichir() }
   const reproposer = async (id: string) => { await apiPost('/planning/' + id + '/reproposer'); await rafraichir() }
@@ -120,7 +121,7 @@ export default function Planning() {
 
   if (erreur) return <div className="space-y-3"><p className="text-red-700">Impossible de charger le planning : {erreur}</p><button onClick={charger} className="rounded-lg bg-slate-900 text-white px-4 py-2">Réessayer</button></div>
   if (!data) return <p className="text-slate-500">Chargement du planning… (le premier appel peut prendre jusqu'à 1 minute)</p>
-  const { bandeau: b, jobs } = data
+  const { bandeau: b, jobs, demandes } = data
   const liste = jobs.filter((j) => filtre === 'tous' || (filtre === 'attente' && j.statut === 'en_attente_piece') || (filtre === 'critiques' && j.urgence.niveau === 'Critique') || (filtre === 'depannages' && j.type === 'depannage'))
   return (
     <div className="space-y-4">
@@ -133,6 +134,19 @@ export default function Planning() {
         <p><b className="text-2xl text-sky-300">{b.depannages_sous_engagement}</b> dépannages sous engagement de délai</p>
         {b.critiques > 0 && <p><b className="text-2xl text-red-300">{b.critiques}</b> en retard sur leur engagement</p>}
       </section>
+      {demandes.length > 0 && (
+        <section className="space-y-2 rounded-2xl border-2 border-sky-300 bg-sky-50 p-4">
+          <h2 className="font-semibold">Demandes créées par Allô Okyla, à planifier ({demandes.length})</h2>
+          {demandes.map((d) => (
+            <article key={d.id} className="rounded-xl bg-white p-3 text-sm space-y-1">
+              <p className="font-semibold">{d.client_nom} · {d.equipement} <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 font-normal">{d.niveau}</span></p>
+              <p className="text-slate-600">« {d.message} »</p>
+              <p>{d.formule ? `Contrat ${d.formule} : intervention garantie avant le ${new Date(d.echeance!).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'Client sans contrat actif : aucun engagement de délai.'}</p>
+              <p>Pièce probable : {d.piece_libelle ?? 'inconnue'} — {d.piece_ou}. Technicien proposé : {d.technicien_nom ?? 'à choisir'} (à confirmer).</p>
+            </article>
+          ))}
+        </section>
+      )}
       <nav className="flex flex-wrap gap-2" aria-label="Filtres">
         {FILTRES.map(([k, l]) => (
           <button key={k} onClick={() => setFiltre(k)} aria-pressed={filtre === k}

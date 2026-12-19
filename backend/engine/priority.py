@@ -72,3 +72,13 @@ def evaluer(job, contrat, date_demande_origine, ref_date=None):
     cle = (0 if depasse else 1, RANG_FORMULE.get(formule, 3), p, -(attente_h or 0), job["date_prevue"], job["creneau_prevu"])
     return {"niveau": niveau, "raisons": raisons, "retard_h": None if retard_h is None else round(retard_h, 1),
             "attente_h": None if attente_h is None else round(attente_h, 1), "formule": formule, "cle": cle}
+
+
+def niveau_demande(contrat):
+    """Niveau d'une demande créée à l'instant (pas de créneau encore) : l'engagement du contrat actif commande."""
+    formule = contrat["formule"] if contrat and contrat["actif"] else None
+    if formule:
+        mode, lim = ENGAGEMENT[formule]
+        return {"formule": formule, "niveau": "Haute" if formule in ("Premium", "Confort") else "Normale",
+                "raisons": [f"Contrat {formule} actif : engagement {lim} h {mode if mode == 'ouvrées' else 'calendaires'}".strip()]}
+    return {"formule": None, "niveau": "Normale", "raisons": ["Client sans contrat actif : aucun engagement de délai"]}

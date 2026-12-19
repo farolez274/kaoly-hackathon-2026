@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from engine import planning
+from engine import appel, planning
 from fastapi.middleware.cors import CORSMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,7 +54,8 @@ def _ok(fn, *a):
 @app.get("/planning")
 def get_planning():
     jobs, bandeau = planning.calculer()
-    return {"bandeau": bandeau, "jobs": [planning.public(j) for j in jobs]}
+    d = planning.demandes()
+    return {"bandeau": bandeau | {"demandes": len(d)}, "jobs": [planning.public(j) for j in jobs], "demandes": d}
 
 
 @app.get("/planning/{planif_id}")
@@ -92,3 +93,18 @@ def reinitialiser():
 @app.get("/brief/{planif_id}")
 def get_brief(planif_id: str):
     return _ok(planning.brief, planif_id)
+
+
+class Appel(BaseModel):
+    numero: str = Field(min_length=3, max_length=30)
+    message: str = Field(min_length=2, max_length=500)
+
+
+@app.get("/appel/numeros")
+def numeros_appel():
+    return appel.numeros_demo()
+
+
+@app.post("/appel")
+def post_appel(body: Appel):
+    return appel.traiter(body.numero, body.message)

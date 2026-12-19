@@ -24,6 +24,7 @@ def bundle():
 def etat():
     db = sqlite3.connect(ETAT, check_same_thread=False)
     db.execute("create table if not exists deblocages(planif_id text primary key, niveau int, lieu text, qui text, piece_ref text, valide_le text)")
+    db.execute("create table if not exists demandes(id integer primary key autoincrement, cree_le, client_ref, client_nom, numero, equipement_id, equipement, message, niveau, formule, echeance, piece_ref, piece_libelle, piece_ou, technicien, technicien_nom, agence)")
     db.execute("create table if not exists refus(planif_id text primary key, motif text, refuse_le text)")
     return db
 
@@ -107,6 +108,12 @@ def calculer(db=None, st=None):
     return jobs, bandeau
 
 
+def demandes(st=None):
+    st = st or etat()
+    cols = [r[1] for r in st.execute("pragma table_info(demandes)")]
+    return [dict(zip(cols, r)) for r in st.execute("select * from demandes order by id desc")]
+
+
 def public(j):
     j = {k: v for k, v in j.items() if k != "equipement_id"} | {"equipement_id": j["equipement_id"]}
     j["urgence"] = {k: v for k, v in j["urgence"].items() if k != "cle"}
@@ -172,7 +179,7 @@ def reproposer(planif_id):
 
 def reinitialiser():
     st = etat()
-    st.execute("delete from deblocages"); st.execute("delete from refus"); st.commit()
+    st.execute("delete from deblocages"); st.execute("delete from refus"); st.execute("delete from demandes"); st.commit()
     return calculer(bundle(), st)[1]
 
 

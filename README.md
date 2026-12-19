@@ -1,80 +1,110 @@
 # Okyla — le bon technicien, avec la bonne pièce, du premier coup
 
-Produit de notre équipe pour le Kaoly Hackathon 2026 (client : Brévane Froid & Cuisine). Planning des interventions : où est la pièce, qui peut partir maintenant, brief audio pour le technicien. Calculs déterministes sur les données `data/`, déblocages validés par un humain. Journal de l'usage de l'IA : [`docs/JOURNAL_IA.md`](./docs/JOURNAL_IA.md). Le README complet (URL, méthode, limites) sera ajouté au gel du code.
-
----
-
-# Kaoly Hackathon — Paris 2026
-
-> **⭐ Star this repo & clone it right now to get started:**
-> ```bash
-> git clone https://github.com/abhinxx/kaoly-hackathon-2026.git
-> cd kaoly-hackathon-2026
-> ```
-> **Please star this repository** so it stays pinned at the top of your GitHub, then **clone or fork it** as your team's workspace. All instructions, AI agent skills, English memos/interviews, and the full Brévane dataset (`data/`) are included right inside.
-
-> **Don't patch Brévane. Build Brévane 2.0.**
->
-> One messy 150-person French refrigeration company. Two years of operational chaos + a live upcoming schedule (Dec 1–5). Teams of 2 build from **`10:00` to `17:30 GMT+1`** to rebuild how a traditional European SMB runs, service for service.
-
-> **The Human North Star:** *"Picture a French technician who does not speak English and barely uses a computer, driving a van to fix commercial fridges. How do you build Version 2 of this company specifically for them?"*
-
----
-
-## Step-by-Step Reading Order (Start Here)
-
-New to Kaoly and Brévane? Follow this exact order from top to bottom (takes under 5 minutes):
-
-| Step | Open This File | What You Will Learn |
-|---:|---|---|
-| **1** | [`docs/01-context-and-mission.md`](./docs/01-context-and-mission.md) | Who Kaoly is, Brévane's Paris vs. Lyon split, and the court safeguard rule (**no hiring, no firing**). |
-| **2** | [`docs/02-what-you-can-build.md`](./docs/02-what-you-can-build.md) | **No tracks, no boxes.** Build anything for Brévane 2.0 or Kaoly; live external APIs are unlocked. |
-| **3** | [`data/context-en/documents/procedure_sauvegarde_2026-10.md`](./data/context-en/documents/procedure_sauvegarde_2026-10.md) | Read the English company memos & 15 staff interviews in [`data/context-en/`](./data/context-en/) first (zero French barrier). |
-| **4** | [`docs/03-data-room-guide.md`](./docs/03-data-room-guide.md) & [`data/SCHEMA.json`](./data/SCHEMA.json) | Exact map of all 20 raw French CSV/JSONL files, delimiters, French-to-English columns, and join keys. |
-| **5** | [`docs/04-rules-and-submission.md`](./docs/04-rules-and-submission.md) | Hard **online deployment rule (no localhost!)**, 5 BuilderBase submission items, and AI Orchestration Chart rules. |
-| **6** | [`docs/05-judging-and-scoring.md`](./docs/05-judging-and-scoring.md) & [`docs/06-resources-and-logistics.md`](./docs/06-resources-and-logistics.md) | How the AI verifier + human judges grade (`35 / 30 / 25 / 10`), schedule, prizes, and cloud hosting tips. |
-
----
-
-## What Each Folder Contains
-
-| Path | What Is Inside |
+| | |
 |---|---|
-| [`docs/`](./docs/01-context-and-mission.md) | 6 short English onboarding guides (`01` to `06`). |
-| [`data/`](./data/README.md) | **Hybrid Data Room:** 20 raw French CSV & JSONL company exports (incl. active Dec 1–5 schedule) + machine-readable [`data/SCHEMA.json`](./data/SCHEMA.json) + full English copies of all 13 memos & 15 interviews in `data/context-en/`. |
-| [`.agents/skills/`](./.agents/skills/brevane-domain-primer/SKILL.md) | 4 plug-and-play `SKILL.md` packs for AI coding agents (`brevane-domain-primer`, `brevane-data-explorer`, `cloud-deploy-fast`, `hackathon-demo-craft`). |
-| [`examples/load_data.py`](./examples/load_data.py) | Working zero-spoiler Python loader that handles Paris `,` CSVs, Lyon `;` + UTF-8 BOM CSVs, French comma decimals, and JSONL streams cleanly. |
-| [`scripts/check_submission.py`](./scripts/check_submission.py) | Pre-17:30 self-check verifying your hosted URL is live (not localhost) and your `README.md` has every required link & diagram. |
-| [`templates/`](./templates/CASE-STUDY-TEMPLATE.md) | Copy-and-fill submission `README.md` template + AI Agent Orchestration Chart examples. |
+| **Application en ligne (sans compte)** | **[https://okyla.vercel.app](https://okyla.vercel.app)** (API : https://bon-parle-api.onrender.com) |
+| **Lien de démo (écrans)** | [Accueil](https://okyla.vercel.app) · [Planning](https://okyla.vercel.app/#/planificatrice) · [Technicien](https://okyla.vercel.app/#/technicien) · [Allô Okyla](https://okyla.vercel.app/#/allo) |
+
+Hackathon Kaoly 2026. Brévane est le **client** (froid et cuisine professionnelle, agences Gennevilliers et Vénissieux). Okyla est le produit.
+
+## 1. Problème
+
+Un dépannage sur cinq (19 %) se termine par « pièce à commander » : le technicien repart, puis revient (4 240 revisites/an en Île-de-France, environ 7 200 h de trajet et de site, délai médian pièce → revisite : 4,1 jours). En parallèle, le standard reçoit environ 46 500 appels par an : un sur cinq est un simple « où en est mon intervention ? » (8 764/an, environ 377 h), et le lundi 8-10 h un appel sur trois est perdu.
+
+## 2. Solution : deux systèmes
+
+**Système A : Planning + pièces + déblocage validé par un humain + brief audio technicien**
+- Planning des jobs, dont les 43 « en attente de pièce » : pour chacun, où est la pièce (camion du technicien, magasin de l'agence, camion d'un collègue, magasin de l'autre agence, nulle part), avec une proposition de déblocage.
+- La planificatrice **valide** ou **refuse avec motif** (enregistré côté API). Rien ne part sans elle.
+- Écran Technicien : il choisit son nom, voit ses jobs du jour et écoute son brief (synthèse vocale fr-FR, texte affiché aussi).
+
+**Système B : Allô Okyla, appel client simulé**
+- Le client est identifié par son téléphone (Sellsy / EBP).
+- L'intention (statut / nouvelle panne / autre) est classée par Claude Haiku, avec **repli par règles** sans clé API ; le mode utilisé est affiché.
+- Statut : on renvoie le vrai créneau prévu (jamais d'heure inventée). Nouvelle panne : priorité selon le contrat, pièce probable, technicien proposé, et une demande créée, visible dans le Planning. Autre ou numéro inconnu : transfert à un humain.
+
+**Règle de conception** : l'IA ne choisit jamais un client, une priorité ou une pièce. Ce sont des règles déterministes (`backend/engine/`). En cas de doute, c'est un humain.
+
+## 3. Orchestration IA et architecture
+
+```mermaid
+flowchart LR
+    H["Humain (équipe + mentor)<br/>choix produit, pivot 14:30,<br/>nom Okyla 15:45, validation"] --> CC
+    subgraph Build["Construction (Claude Code)"]
+        CC["Claude Opus 5.5 : analyse de 13 mémos + 15 entretiens,<br/>RAPPORT_STRATEGIE, normalisation des données<br/>Claude Sonnet 5.5 : chiffres phase 0, API, front, tests"]
+    end
+    D[("data/ : 20 fichiers<br/>Sellsy, EBP, Aircall...")] --> B["data_build/build_bundle.py<br/>bundle SQLite"]
+    CC --> B
+    B --> E["Moteur déterministe<br/>engine/parts · priority · planning"]
+    subgraph Run["Exécution en ligne"]
+        F["Front Vite + React<br/>(Vercel)"] <--> A["API FastAPI<br/>(Render)"]
+        A --> E
+        A -- "intention de l'appel" --> HK["Claude Haiku<br/>(repli : règles)"]
+    end
+    E --> S["Décision proposée"]
+    S --> V{"Validation humaine<br/>(planificatrice)"}
+    V -- valide / refuse + motif --> A
+    A -- brief --> T["Technicien<br/>(synthèse vocale)"]
+```
+
+Qui fait quoi (détail : `docs/JOURNAL_IA.md`) : l'humain décide et valide ; Claude Code (Opus puis Sonnet) écrit l'analyse, les scripts de données, l'API et le front, et ses chiffres sont recalculés par des scripts relançables ; Claude Haiku n'intervient qu'à l'exécution, pour classer l'intention d'un appel.
+
+## 4. Chiffres, méthode et limites
+
+Source : `data/` (DuckDB sur les 20 fichiers ; requêtes et résultats dans `data_build/phase0_pivot.py` et `phase0_pivot.out.txt`). Période déc. 2024 – nov. 2026, soit 2 ans (division par 2 pour les chiffres annuels).
+
+| Chiffre | Valeur | Méthode |
+|---|---|---|
+| Appels/an | 46 557 | lignes Aircall / 2 |
+| Durée moyenne (décrochés) | 178 s | moyenne de `duree_s` si décroché |
+| Appels « statut » | 8 764/an, environ 377 h/an | motif = suivi_intervention (18,8 % des appels ; 30,2 % ont un motif vide) |
+| Appels perdus | lundi 8-10 h : 32,1 % ; reste : 14,0 % ; 6 898/an (toutes files) | décroche = non |
+| Perdus SAV sans suite | environ 980/an sans rappel sous 48 h ni intervention sous 30 j ; x 233 € HT (dépannage moyen IDF) = ordre de grandeur de client perdu | proxy |
+| Revisites | 4 240/an, 7 244 h/an (3 396 h trajet + 3 848 h site) | IDF, type = revisite, 20,5 % des interventions |
+| Délai pièce → revisite | médiane 4,1 j (moyenne 5,4 ; P90 11,1) | 4 011 paires, via intervention_origine |
+| 43 jobs en attente de pièce | 15 magasin de l'agence, 8 camion d'un collègue, 7 magasin de l'autre agence, 13 nulle part | croisement stocks magasins et véhicules |
+| Prédiction de famille de pièce | top-1 30,3 %, top-3 63,7 % (référence naïve : 15,8 % / 34,7 %) | train 5 581 lignes, test 1 861 |
+| Délai P1 vs engagement | Premium : médiane 14,7 h pour 4 h promises, 63,3 % hors engagement ; Confort 21,9 % ; Essentiel 11,8 % | dépannages IDF, délai demande → intervention |
+
+**Limites honnêtes**
+- Pas de GPS des camions : l'optimisation d'itinéraire est une V2.
+- Le « client perdu » est un proxy : ordre de grandeur, pas une mesure.
+- La prédiction de pièce n'est entraînée que sur Paris.
+- Les demandes des dépannages planifiés sont absentes des données : le retard réel y est non calculable ; l'engagement contractuel ne s'applique qu'aux dépannages, pas aux revisites.
+- Le disque Render est éphémère : l'état de démo (validations, refus, demandes créées) se perd au redémarrage ; un bouton « Réinitialiser la démo » le remet à zéro.
+- Le plan gratuit Render s'endort : le premier appel peut prendre quelques dizaines de secondes.
+
+### Reproduire les chiffres d'appels
+
+`python pitch/calculs_standard.py` (stdlib seule, relit `data/telephonie/appels_aircall.csv`). Sortie réelle :
+
+```
+Appels : 93113 sur 2 ans = 46,556 par an
+Duree moyenne des appels decroches : 178 s
+Appels 'statut' (suivi_intervention) : 8,764 par an, 377 h par an
+Appels perdus lundi 8-10 h : 32.1 % (1329/4141)
+Appels perdus reste de la semaine : 14.0 % (12466/88972)
+Appels perdus par an (toutes files) : 6,898
+```
+
+## 5. Démo de 2 minutes (sans compte)
+
+1. Ouvrir https://okyla.vercel.app : accueil, 3 boutons (Planificatrice, Technicien, Allô Okyla).
+2. **Allô Okyla** : appeler le **01 99 00 03 48** (client avec visite prévue ; « quand passe votre technicien ? ») : identification, intention « statut », vrai créneau lu à voix haute.
+3. Appeler le **06 39 98 94 71** (client Premium ; « le lave-vaisselle ne démarre plus ») : nouvelle panne, priorité Premium, pièce probable, technicien proposé, demande créée.
+4. Appeler le **01 99 00 48 04** (numéro absent du fichier clients) : « transféré à un humain ».
+5. **Planning** : la demande créée apparaît ; valider un déblocage de pièce ; en refuser un avec motif.
+6. **Technicien** : choisir un nom, lire ses jobs du jour, cliquer ▶ « Écouter le brief ».
+7. Bouton discret « Réinitialiser la démo » pour repartir de zéro.
+
+## 6. Lancer en local
+
+```bash
+pip install -r backend/requirements.txt
+python data_build/build_bundle.py          # construit le bundle SQLite depuis data/
+cd backend && uvicorn app.main:app         # API
+cd frontend && npm i && VITE_API_URL=<url de l'API> npm run dev
+```
 
 ---
-
-## Fast AI Coding Agent Guide (Claude Code · Cursor · Codex · Antigravity)
-
-This repository is built so your coding agent catches on in **under 30 seconds** right after `git clone`:
-
-1. **Auto-loaded instructions:** [`AGENTS.md`](./AGENTS.md) and [`CLAUDE.md`](./CLAUDE.md) sit right in the repo root, and all 4 skills live in `.agents/skills/`.
-2. **Optional 1-command mirror** (if your harness looks inside `.claude/skills/` or `.gemini/skills/`):
-   ```bash
-   mkdir -p .claude/skills .gemini/skills && cp -R .agents/skills/* .claude/skills/ && cp -R .agents/skills/* .gemini/skills/
-   ```
-3. **First command to give your agent:**
-   > *"Read `AGENTS.md` and `data/SCHEMA.json`, run `python3 examples/load_data.py` to verify data loading, skim `data/context-en/`, and help us pick one high-leverage Brévane 2.0 product we can deploy live to the cloud within Hour 2."*
-
----
-
-## Event Snapshot & 5 Submission Items (Submission Closes at `17:30 GMT+1`)
-
-- **When & Where:** Saturday, **19 December 2026** · `09:00–21:00 GMT+1` (Build: `10:00–17:30`) · **Albert School**, 18 Rue de Paradis, 75010 Paris ([Luma](https://luma.com/2iwa7ioo))
-- **Format & Prizes:** Teams of 2 · 1 Open Arena · **1st:** Flights to San Francisco (team) · **2nd:** Mac mini each · **3rd:** €300 cash each
-- **Hard Rule #1 (Online Only):** Judges never clone repos to run `npm run dev` or local Python servers. **Localhost-only apps are disqualified.**
-- **Submit 5 items on [BuilderBase](https://builderbase.com/event/kaoly-hackathon) before `17:30 GMT+1`:**
-  1. **Team Name**
-  2. **Public GitHub Repo URL** (your fork/repo with live URL, demo link, and chart in `README.md`)
-  3. **Live Frontend / Hosted App URL** (1-click testable online, no login wall)
-  4. **Demo Link** (any format: screen video, AI video, screenshots, slides, or interactive walkthrough)
-  5. **AI Agent Orchestration Chart** (visual Mermaid/SVG/PNG showing how you researched, built, and orchestrated AI — uploaded on BuilderBase + embedded in GitHub)
-
----
-
-*100% synthetic data: Brévane Froid & Cuisine and every person, company, SIRET, phone number, and email inside `data/` are fictional. Never contact anyone listed in the data.*
+Consignes du hackathon : [`docs/`](./docs/).

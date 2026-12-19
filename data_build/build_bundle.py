@@ -25,6 +25,37 @@ def nz(v):
     return v if v not in ("", None) else None
 
 
+def tel(v):
+    d = "".join(c for c in (v or "") if c.isdigit())
+    return ("0" + d[2:]) if d.startswith("33") else d
+
+
+EXEMPLES = {"Vitrine réfrigérée": "Bonjour, la vitrine réfrigérée est en panne, elle ne descend plus en dessous de 9 degrés.",
+            "Machine à glaçons": "Bonjour, la machine à glaçons ne produit plus rien.", "Armoire réfrigérée": "Bonjour, l'armoire réfrigérée ne refroidit plus du tout.",
+            "Lave-vaisselle à capot": "Bonjour, le lave-vaisselle ne démarre plus.", "Four mixte": "Bonjour, le four mixte est en panne, il s'arrête en cours de cuisson.",
+            "Hotte d'extraction": "Bonjour, la hotte ne s'allume plus."}
+
+
+def numeros_demo(db):
+    """3 vrais numéros de la base : un client avec un job prévu, un client Premium sans job (nouvelle panne), un numéro inconnu du CRM."""
+    uniq = {t for (t,) in db.execute("select telephone from clients group by 1 having count(*)=1")}
+    job = db.execute("""select c.telephone, c.client_ref from planifiees p join clients c using(client_ref)
+        where p.type='depannage' and p.statut in ('planifiee','en_cours') and c.telephone<>'' order by p.date_prevue, p.creneau_prevu, p.planif_id""").fetchall()
+    n1 = next(x for x in job if x[0] in uniq)
+    prem = db.execute("""select c.telephone, c.client_ref, group_concat(p.type, '|') from contrats ct join clients c using(client_ref) join parc p on p.contrat_id=ct.contrat_id
+        where ct.formule='Premium' and ct.statut='actif' and c.agence='Gennevilliers' and c.telephone<>''
+        and c.client_ref not in (select client_ref from planifiees) group by c.client_ref order by c.client_ref""").fetchall()
+    ok = lambda x: [t for t in x[2].split("|") if t in EXEMPLES and x[2].split("|").count(t) == 1]  # type cité = une seule machine : pas d'ambiguïté
+    n2 = next(x for x in prem if x[0] in uniq and ok(x))
+    typ = ok(n2)[0]
+    connus = {t for (t,) in db.execute("select telephone from clients")}
+    n3 = next(tel(r["numero_appelant"]) for r in rows("telephonie/appels_aircall.csv") if not r["client_ref"] and tel(r["numero_appelant"]) not in connus)
+    db.executemany("insert into numeros_demo values(?,?,?,?)", [
+        ("statut", n1[0], n1[1], "Bonjour, quand est-ce que votre technicien passe chez nous ?"),
+        ("panne", n2[0], n2[1], EXEMPLES[typ]),
+        ("inconnu", n3, None, "Bonjour, j'ai un problème avec ma facture.")])
+
+
 def build(path=OUT):
     path = pathlib.Path(path)
     path.unlink(missing_ok=True)
@@ -40,6 +71,8 @@ def build(path=OUT):
     create table catalogue(ref primary key, libelle, famille, marque, prix_vente_ht real);
     create table pieces_hist(intervention_id, equipement_id, date_demande, ref_piece, famille);
     create table interventions(id primary key, source, date_demande, equipement_id, client_ref, type, resultat, symptome, technicien);
+    create table clients(client_ref primary key, nom, telephone, agence);
+    create table numeros_demo(role, numero, client_ref, exemple);
     create index i_ph on pieces_hist(equipement_id); create index i_int on interventions(equipement_id);
     """)
     ins = lambda t, n, it: db.executemany(f"insert into {t} values({','.join('?'*n)})", it)
@@ -67,6 +100,10 @@ def build(path=OUT):
     ins("pieces_hist", 5, ((p["intervention_id"], idf[p["intervention_id"]]["equipement_id"], idf[p["intervention_id"]]["date_demande"],
         p["ref_piece"], cat[p["ref_piece"]]["famille"]) for p in rows("interventions/pieces_utilisees.csv")
         if p["intervention_id"] in idf and p["ref_piece"] in cat and idf[p["intervention_id"]]["equipement_id"]))
+    # clients : téléphone normalisé (chiffres, 0 initial) ; Sellsy = IDF, EBP = Lyon
+    ins("clients", 4, [(r["id_client"], r["raison_sociale"], tel(r["telephone"]), "Gennevilliers") for r in rows("crm/clients_idf_sellsy.csv")])
+    ins("clients", 4, [(r["Code"], r["Nom"], tel(r["Tél"]), "Vénissieux") for r in rows("crm/clients_lyon_ebp.csv", lyon=True)])
+    numeros_demo(db)
     db.commit()
     db.close()
     return path
