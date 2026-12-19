@@ -7,7 +7,7 @@
 
 The site is in French by default (the client is French) with an EN/FR toggle in the header. The toggle translates the interface, the briefs, Allô Okyla's replies and the priority sentences; client names and equipment types stay in French because they come from the source data.
 
-Kaoly Hackathon 2026. Brévane is the **client** (commercial refrigeration and kitchen equipment, agencies in Gennevilliers and Vénissieux). Okyla is the product. Brévane is the client ; Okyla is the product.
+Kaoly Hackathon 2026. Brévane is the **client** (commercial refrigeration and kitchen equipment, agencies in Gennevilliers and Vénissieux). Okyla is the product.
 
 ## 1. Problem
 
