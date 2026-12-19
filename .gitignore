@@ -19,3 +19,6 @@ dist/
 data_build/work.duckdb*
 *.pkl
 .env.local
+data_build/bundle.sqlite
+data_build/etat.sqlite
+data_build/*.pkl

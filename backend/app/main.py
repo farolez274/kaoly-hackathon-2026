@@ -2,7 +2,10 @@
 import csv
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from engine import planning
 from fastapi.middleware.cors import CORSMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,3 +34,40 @@ def bonjour():
         "bons_lyon": _count_rows("interventions/interventions_lyon.csv", delimiter=";", encoding="utf-8-sig"),
         "interventions_paris": _count_rows("interventions/interventions_idf.csv"),
     }
+
+
+class Deblocage(BaseModel):
+    niveau: int | None = None  # source de pièce choisie ; par défaut la plus simple disponible
+
+
+def _ok(fn, *a):
+    try:
+        return fn(*a)
+    except planning.Erreur as e:
+        raise HTTPException(e.code, e.message)
+
+
+@app.get("/planning")
+def get_planning():
+    jobs, bandeau = planning.calculer()
+    return {"bandeau": bandeau, "jobs": [planning.public(j) for j in jobs]}
+
+
+@app.get("/planning/{planif_id}")
+def get_job(planif_id: str):
+    jobs, _ = planning.calculer()
+    j = next((x for x in jobs if x["planif_id"] == planif_id), None)
+    if not j:
+        raise HTTPException(404, "Job introuvable.")
+    return planning.public(j)
+
+
+@app.post("/planning/{planif_id}/debloquer")
+def debloquer(planif_id: str, body: Deblocage | None = None):
+    job, bandeau = _ok(planning.debloquer, planif_id, body.niveau if body else None)
+    return {"job": job, "bandeau": bandeau}
+
+
+@app.get("/brief/{planif_id}")
+def get_brief(planif_id: str):
+    return _ok(planning.brief, planif_id)
