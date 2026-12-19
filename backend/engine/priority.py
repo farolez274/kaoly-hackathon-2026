@@ -28,22 +28,37 @@ def heures_attente(debut, fin, mode):
     return h
 
 
-def evaluer(job, contrat, date_demande_origine):
-    """job : dict avec date_prevue, creneau_prevu, priorite. Retourne niveau, raisons et clé de tri (plus petit = plus urgent)."""
+def evaluer(job, contrat, date_demande_origine, ref_date=None):
+    """Engagement de délai : dépannages uniquement. Revisite : on affiche seulement l'ancienneté de la demande d'origine
+    (jamais « Critique » pour ça). ref_date = jour de l'export du planning (AAAA-MM-JJ), « maintenant » n'étant pas dans les données."""
     formule = contrat["formule"] if contrat and contrat["actif"] else None
     raisons, retard_h, attente_h = [], None, None
-    if formule:
+    origine = dt.datetime.fromisoformat(date_demande_origine) if date_demande_origine else None
+    if job["type"] == "depannage" and formule:
         mode, lim = ENGAGEMENT[formule]
         raisons.append(f"Contrat {formule} actif : engagement {lim} h {mode if mode == 'ouvrées' else ''}".strip())
-        if date_demande_origine:
+        if origine:
             debut_creneau = dt.datetime.fromisoformat(f"{job['date_prevue']}T{job['creneau_prevu'][:5]}")
-            attente_h = heures_attente(dt.datetime.fromisoformat(date_demande_origine), debut_creneau, mode)
+            attente_h = heures_attente(origine, debut_creneau, mode)
             retard_h = attente_h - lim
             raisons.append(f"Créneau prévu {round(attente_h)} h {mode} après la demande" + (f" : engagement dépassé de {round(retard_h)} h" if retard_h > 0 else " : dans l'engagement"))
+        else:
+            raisons.append("Date de la demande inconnue : retard non calculable")
+    elif job["type"] == "revisite":
+        raisons.append(f"Contrat {formule} actif" if formule else "Client sans contrat actif")
+        if origine and ref_date:
+            attente_h = (dt.datetime.fromisoformat(ref_date) - origine).total_seconds() / 3600
+            j = max(0, int(attente_h // 24))
+            quoi = "En attente de pièce" if job["statut"] == "en_attente_piece" else "Revisite demandée"
+            raisons.append(f"{quoi} depuis {j} jour{'s' if j > 1 else ''} (demande du {origine:%d/%m/%Y}, au {dt.date.fromisoformat(ref_date):%d/%m/%Y})")
+    elif formule:
+        raisons.append(f"Contrat {formule} actif : visite contractuelle")
     elif contrat:
         raisons.append(f"Contrat {contrat['formule']} non actif ({contrat['statut']}) : aucun engagement de délai")
     else:
         raisons.append("Client hors contrat : aucun engagement de délai")
+    if job["type"] == "depannage" and not formule:
+        raisons.append(f"Contrat {contrat['formule']} non actif ({contrat['statut']}) : aucun engagement de délai" if contrat else "Client hors contrat : aucun engagement de délai")
     depasse = retard_h is not None and retard_h > 0
     p = int(job["priorite"][1])
     if depasse:
@@ -54,6 +69,6 @@ def evaluer(job, contrat, date_demande_origine):
         niveau = "Normale"
     else:
         niveau = "Basse"
-    cle = (0 if depasse else 1, RANG_FORMULE.get(formule, 3), p, -(retard_h or -999), job["date_prevue"], job["creneau_prevu"])
+    cle = (0 if depasse else 1, RANG_FORMULE.get(formule, 3), p, -(attente_h or 0), job["date_prevue"], job["creneau_prevu"])
     return {"niveau": niveau, "raisons": raisons, "retard_h": None if retard_h is None else round(retard_h, 1),
             "attente_h": None if attente_h is None else round(attente_h, 1), "formule": formule, "cle": cle}

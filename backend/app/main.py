@@ -3,7 +3,7 @@ import csv
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from engine import planning
 from fastapi.middleware.cors import CORSMiddleware
@@ -40,6 +40,10 @@ class Deblocage(BaseModel):
     niveau: int | None = None  # source de pièce choisie ; par défaut la plus simple disponible
 
 
+class Refus(BaseModel):
+    motif: str = Field(min_length=2, max_length=200)
+
+
 def _ok(fn, *a):
     try:
         return fn(*a)
@@ -66,6 +70,23 @@ def get_job(planif_id: str):
 def debloquer(planif_id: str, body: Deblocage | None = None):
     job, bandeau = _ok(planning.debloquer, planif_id, body.niveau if body else None)
     return {"job": job, "bandeau": bandeau}
+
+
+@app.post("/planning/{planif_id}/refuser")
+def refuser(planif_id: str, body: Refus):
+    job, bandeau = _ok(planning.refuser, planif_id, body.motif)
+    return {"job": job, "bandeau": bandeau}
+
+
+@app.post("/planning/{planif_id}/reproposer")
+def reproposer(planif_id: str):
+    job, bandeau = _ok(planning.reproposer, planif_id)
+    return {"job": job, "bandeau": bandeau}
+
+
+@app.post("/demo/reinitialiser")
+def reinitialiser():
+    return {"bandeau": planning.reinitialiser()}
 
 
 @app.get("/brief/{planif_id}")

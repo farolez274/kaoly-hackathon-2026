@@ -24,6 +24,7 @@ def bundle():
 def etat():
     db = sqlite3.connect(ETAT, check_same_thread=False)
     db.execute("create table if not exists deblocages(planif_id text primary key, niveau int, lieu text, qui text, piece_ref text, valide_le text)")
+    db.execute("create table if not exists refus(planif_id text primary key, motif text, refuse_le text)")
     return db
 
 
@@ -47,6 +48,8 @@ def calculer(db=None, st=None):
     jobs = [dict(zip(cols, r)) for r in db.execute("select * from planifiees")]
     noms = {m: f"{p} {n}" for m, p, n in db.execute("select matricule, prenom, nom from salaries")}
     stocks = parts.Stocks(db)
+    refus = {r[0]: r for r in st.execute("select planif_id, motif, refuse_le from refus")}
+    ref_date = min(j["date_prevue"] for j in jobs)  # jour de l'export du planning
     valides = {r[0]: r for r in st.execute("select planif_id, niveau, lieu, qui, piece_ref, valide_le from deblocages")}
     jmap = {j["planif_id"]: j for j in jobs}
     for pid, (_, niveau, lieu, qui, ref, _) in valides.items():  # un déblocage validé garde sa pièce réservée
@@ -61,7 +64,7 @@ def calculer(db=None, st=None):
         j["contrat"] = priority.contrat_actif(db, j["equipement_id"], j["date_prevue"])
         orig = db.execute("select date_demande from interventions where id=?", (j["intervention_origine"],)).fetchone() if j["intervention_origine"] else None
         j["demande_origine"] = orig[0] if orig else None
-        j["urgence"] = priority.evaluer(j, j["contrat"], j["demande_origine"])
+        j["urgence"] = priority.evaluer(j, j["contrat"], j["demande_origine"], ref_date)
         j["technicien_nom"] = noms.get(j["technicien"])
         j["type_libelle"], j["statut_libelle"] = TYPES[j["type"]], STATUTS[j["statut"]]
     jobs.sort(key=lambda j: j["urgence"]["cle"])
@@ -85,6 +88,10 @@ def calculer(db=None, st=None):
             j["deblocage"] = {"etat": "valide", "valide_le": v[5], "proposition": {"niveau": v[1], "lieu": v[2], "qui": v[3]}, "options": []}
             continue
         opts = stocks.localiser(j["piece"]["ref"], j["technicien"], j["agence"])
+        if j["planif_id"] in refus:  # refusé par un humain : pas de réservation de stock
+            _, motif, quand = refus[j["planif_id"]]
+            j["deblocage"] = {"etat": "refuse", "motif": motif, "refuse_le": quand, "proposition": opts[0] if opts else None, "options": opts}
+            continue
         if opts:
             stocks.reserver(opts[0])  # réservation provisoire pour que 2 jobs ne comptent pas la même dernière pièce
         j["deblocage"] = {"etat": "propose" if opts else "impossible", "proposition": opts[0] if opts else None, "options": opts}
@@ -94,7 +101,9 @@ def calculer(db=None, st=None):
                "debloques": sum(j["deblocage"]["etat"] == "valide" for j in att if j["deblocage"]),
                "peuvent_partir": sum(j["deblocage"]["etat"] == "propose" for j in att if j["deblocage"]),
                "a_commander": sum(j["deblocage"]["etat"] == "impossible" for j in att if j["deblocage"]),
-               "critiques": sum(j["urgence"]["niveau"] == "Critique" for j in jobs)}
+               "refuses": sum(j["deblocage"]["etat"] == "refuse" for j in att if j["deblocage"]),
+               "critiques": sum(j["urgence"]["niveau"] == "Critique" for j in jobs),
+               "depannages_sous_engagement": sum(j["type"] == "depannage" and bool(j["urgence"]["formule"]) for j in jobs)}
     return jobs, bandeau
 
 
@@ -117,6 +126,8 @@ def debloquer(planif_id, niveau=None):
         raise Erreur(409, "Ce job n'est pas en attente de pièce.")
     if d["etat"] == "valide":
         raise Erreur(409, "Ce job est déjà débloqué.")
+    if d["etat"] == "refuse":
+        raise Erreur(409, "La proposition a été refusée : il faut d'abord la reproposer.")
     if d["etat"] == "impossible":
         raise Erreur(422, "Aucune pièce disponible : il faut la commander.")
     opt = next((o for o in d["options"] if niveau is None or o["niveau"] == niveau), None)
@@ -126,6 +137,43 @@ def debloquer(planif_id, niveau=None):
     st.commit()
     jobs, bandeau = calculer(db, st)
     return public(next(x for x in jobs if x["planif_id"] == planif_id)), bandeau
+
+
+def _job_attente(planif_id):
+    db, st = bundle(), etat()
+    jobs, _ = calculer(db, st)
+    j = next((x for x in jobs if x["planif_id"] == planif_id), None)
+    if not j:
+        raise Erreur(404, "Job introuvable.")
+    if j["statut"] != "en_attente_piece" or not j["deblocage"]:
+        raise Erreur(409, "Ce job n'est pas en attente de pièce.")
+    return db, st, j
+
+
+def refuser(planif_id, motif):
+    db, st, j = _job_attente(planif_id)
+    if j["deblocage"]["etat"] != "propose":
+        raise Erreur(409, "Il n'y a pas de proposition à refuser sur ce job.")
+    st.execute("insert into refus values(?,?,?)", (planif_id, motif.strip(), dt.datetime.now().isoformat(timespec="seconds")))
+    st.commit()
+    jobs, bandeau = calculer(db, st)
+    return public(next(x for x in jobs if x["planif_id"] == planif_id)), bandeau
+
+
+def reproposer(planif_id):
+    db, st, j = _job_attente(planif_id)
+    if j["deblocage"]["etat"] != "refuse":
+        raise Erreur(409, "Ce job n'a pas de refus à annuler.")
+    st.execute("delete from refus where planif_id=?", (planif_id,))
+    st.commit()
+    jobs, bandeau = calculer(db, st)
+    return public(next(x for x in jobs if x["planif_id"] == planif_id)), bandeau
+
+
+def reinitialiser():
+    st = etat()
+    st.execute("delete from deblocages"); st.execute("delete from refus"); st.commit()
+    return calculer(bundle(), st)[1]
 
 
 def brief(planif_id):
