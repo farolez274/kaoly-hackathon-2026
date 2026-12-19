@@ -176,6 +176,15 @@ def reinitialiser():
     return calculer(bundle(), st)[1]
 
 
+JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def date_fr(iso):
+    d = dt.date.fromisoformat(iso[:10])
+    return f"{JOURS[d.weekday()]} {d.day}{'er' if d.day == 1 else ''} {MOIS[d.month - 1]}"
+
+
 def brief(planif_id):
     db = bundle()
     jobs, _ = calculer(db)
@@ -184,13 +193,13 @@ def brief(planif_id):
         raise Erreur(404, "Job introuvable.")
     eq, c, u, p = j["equipement"] or {}, j["contrat"], j["urgence"], j["piece"]
     prenom = (j["technicien_nom"] or "").split(" ")[0]
-    t = [f"Bonjour {prenom}. {j['type_libelle']} chez {j['client_nom']}, le {j['date_prevue']}, créneau {j['creneau_prevu'].replace('-', ' à ')}."]
+    t = [f"Bonjour {prenom}. {j['type_libelle']} chez {j['client_nom']}, le {date_fr(j['date_prevue'])}, créneau {j['creneau_prevu'].replace('-', ' à ')}."]
     t.append(f"Machine : {eq.get('type')} {eq.get('marque')} {eq.get('modele')}, {eq.get('localisation') or 'emplacement non précisé'}.")
     t.append(f"{u['raisons'][0]}." if c else "Le client n'a pas de contrat.")
     h = db.execute("select date_demande, symptome, resultat from interventions where equipement_id=? order by date_demande desc limit 3", (j["equipement_id"],)).fetchall()
     n = db.execute("select count(*) from interventions where equipement_id=?", (j["equipement_id"],)).fetchone()[0]
     if n:
-        t.append(f"Historique de la machine : {n} intervention{'s' if n > 1 else ''}. Dernière le {h[0][0][:10]} : {h[0][1] or 'sans symptôme noté'}, {RESULTATS.get(h[0][2], 'résultat non noté')}.")
+        t.append(f"Historique de la machine : {n} intervention{'s' if n > 1 else ''}. Dernière le {date_fr(h[0][0])} : {h[0][1] or 'sans symptôme noté'}, {RESULTATS.get(h[0][2], 'résultat non noté')}.")
     else:
         t.append("Historique de la machine non disponible (les bons de Lyon n'ont pas d'identifiant d'équipement).")
     if p and j["deblocage"]:

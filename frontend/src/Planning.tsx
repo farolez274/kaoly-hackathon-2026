@@ -61,7 +61,7 @@ function Carte({ job, onDebloquer, onRefuser, onReproposer }: { job: Job; onDebl
             {motif === 'Autre motif' && <input value={autre} onChange={(e) => setAutre(e.target.value)} placeholder="Précisez le motif" className="block w-full rounded-lg border border-slate-300 p-2" />}
             <div className="flex gap-2">
               <button onClick={() => setRefusant(false)} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm">Annuler</button>
-              <button disabled={motif === 'Autre motif' && autre.trim().length < 2} onClick={() => { setErreur(null); onRefuser(job.planif_id, motif === 'Autre motif' ? autre.trim() : motif).catch((e: Error) => setErreur(e.message)) }} className="rounded-full bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-40">Confirmer le refus</button>
+              <button disabled={motif === 'Autre motif' && autre.trim().length < 2} onClick={() => { setErreur(null); onRefuser(job.planif_id, motif === 'Autre motif' ? autre.trim() : motif).then(() => setRefusant(false)).catch((e: Error) => setErreur(e.message)) }} className="rounded-full bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-40">Confirmer le refus</button>
             </div>
             {erreur && <p className="text-red-700 text-sm">{erreur}</p>}
           </div>
