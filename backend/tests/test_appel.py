@@ -44,3 +44,17 @@ def test_numero_inconnu_et_message_autre_vont_a_un_humain():
 def test_panne_sans_machine_certaine_va_a_un_humain():
     r = appel.traiter(num("panne")[0], "Bonjour, quelque chose est en panne chez nous.")
     assert r["intention"] == "nouvelle_panne" and "transfère" in r["reponse"] and planning.demandes() == []
+
+
+def test_api_repond_dans_la_langue_demandee():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    n = {x["role"]: x for x in c.get("/appel/numeros", headers={"x-lang": "en"}).json()}
+    assert n["panne"]["libelle"] == "Premium customer" and n["panne"]["exemple"].startswith("Hello")
+    r = c.post("/appel", json={"numero": n["statut"]["numero"], "message": n["statut"]["exemple"]}, headers={"x-lang": "en"}).json()
+    assert r["intention"] == "statut" and "Your next visit is planned" in r["reponse"]
+    r = c.post("/appel", json={"numero": n["statut"]["numero"], "message": "Bonjour, quand passe le technicien ?"}).json()
+    assert "Votre prochaine visite" in r["reponse"]
+    assert c.get("/planning", headers={"x-lang": "en"}).json()["jobs"][0]["type_libelle"] in ("Repair", "Return visit (part)", "Preventive visit")
+    c.post("/demo/reinitialiser")

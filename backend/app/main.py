@@ -2,16 +2,20 @@
 import csv
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from engine import appel, planning
+from engine import appel, i18n, planning
 from fastapi.middleware.cors import CORSMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 
-app = FastAPI(title="Okyla — API")
+async def langue(x_lang: str = Header("fr")):
+    i18n.set_lang(x_lang)  # lue par engine.i18n.t() pendant la requête
+
+
+app = FastAPI(title="Okyla — API", dependencies=[Depends(langue)])
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

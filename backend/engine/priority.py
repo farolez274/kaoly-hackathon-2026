@@ -3,6 +3,8 @@
 shortcut: heures ouvrées = heures calendaires moins les week-ends, sans jours fériés ; à affiner si on a le temps."""
 import datetime as dt
 
+from .i18n import t
+
 ENGAGEMENT = {"Premium": ("calendaires", 4), "Confort": ("ouvrées", 24), "Essentiel": ("ouvrées", 48)}
 RANG_FORMULE = {"Premium": 0, "Confort": 1, "Essentiel": 2}
 
@@ -28,37 +30,45 @@ def heures_attente(debut, fin, mode):
     return h
 
 
+def _mode(mode):
+    return {"ouvrées": t("ouvrées", "business"), "calendaires": t("calendaires", "calendar")}[mode]
+
+
 def evaluer(job, contrat, date_demande_origine, ref_date=None):
     """Engagement de délai : dépannages uniquement. Revisite : on affiche seulement l'ancienneté de la demande d'origine
     (jamais « Critique » pour ça). ref_date = jour de l'export du planning (AAAA-MM-JJ), « maintenant » n'étant pas dans les données."""
     formule = contrat["formule"] if contrat and contrat["actif"] else None
     raisons, retard_h, attente_h = [], None, None
     origine = dt.datetime.fromisoformat(date_demande_origine) if date_demande_origine else None
+    aucun = lambda: (t(f"Contrat {contrat['formule']} non actif ({contrat['statut']}) : aucun engagement de délai", f"{contrat['formule']} contract not active ({contrat['statut']}): no delay commitment")
+                     if contrat else t("Client hors contrat : aucun engagement de délai", "Customer without contract: no delay commitment"))
     if job["type"] == "depannage" and formule:
         mode, lim = ENGAGEMENT[formule]
-        raisons.append(f"Contrat {formule} actif : engagement {lim} h {mode if mode == 'ouvrées' else ''}".strip())
+        raisons.append(t(f"Contrat {formule} actif : engagement {lim} h {mode if mode == 'ouvrées' else ''}".strip(), f"{formule} contract active: {lim} {_mode(mode)} hours commitment"))
         if origine:
             debut_creneau = dt.datetime.fromisoformat(f"{job['date_prevue']}T{job['creneau_prevu'][:5]}")
             attente_h = heures_attente(origine, debut_creneau, mode)
             retard_h = attente_h - lim
-            raisons.append(f"Créneau prévu {round(attente_h)} h {mode} après la demande" + (f" : engagement dépassé de {round(retard_h)} h" if retard_h > 0 else " : dans l'engagement"))
+            raisons.append(t(f"Créneau prévu {round(attente_h)} h {mode} après la demande", f"Slot planned {round(attente_h)} {_mode(mode)} hours after the request")
+                           + ((t(f" : engagement dépassé de {round(retard_h)} h", f": commitment exceeded by {round(retard_h)} h")) if retard_h > 0 else t(" : dans l'engagement", ": within commitment")))
         else:
-            raisons.append("Date de la demande inconnue : retard non calculable")
+            raisons.append(t("Date de la demande inconnue : retard non calculable", "Request date unknown: delay cannot be computed"))
     elif job["type"] == "revisite":
-        raisons.append(f"Contrat {formule} actif" if formule else "Client sans contrat actif")
+        raisons.append(t(f"Contrat {formule} actif", f"{formule} contract active") if formule else t("Client sans contrat actif", "Customer without an active contract"))
         if origine and ref_date:
             attente_h = (dt.datetime.fromisoformat(ref_date) - origine).total_seconds() / 3600
             j = max(0, int(attente_h // 24))
-            quoi = "En attente de pièce" if job["statut"] == "en_attente_piece" else "Revisite demandée"
-            raisons.append(f"{quoi} depuis {j} jour{'s' if j > 1 else ''} (demande du {origine:%d/%m/%Y}, au {dt.date.fromisoformat(ref_date):%d/%m/%Y})")
+            d1, d2 = f"{origine:%d/%m/%Y}", f"{dt.date.fromisoformat(ref_date):%d/%m/%Y}"
+            if job["statut"] == "en_attente_piece":
+                raisons.append(t(f"En attente de pièce depuis {j} jour{'s' if j > 1 else ''} (demande du {d1}, au {d2})", f"Waiting for a part for {j} day{'s' if j > 1 else ''} (request of {d1}, as of {d2})"))
+            else:
+                raisons.append(t(f"Revisite demandée depuis {j} jour{'s' if j > 1 else ''} (demande du {d1}, au {d2})", f"Return visit requested {j} day{'s' if j > 1 else ''} ago (request of {d1}, as of {d2})"))
     elif formule:
-        raisons.append(f"Contrat {formule} actif : visite contractuelle")
-    elif contrat:
-        raisons.append(f"Contrat {contrat['formule']} non actif ({contrat['statut']}) : aucun engagement de délai")
+        raisons.append(t(f"Contrat {formule} actif : visite contractuelle", f"{formule} contract active: contractual visit"))
     else:
-        raisons.append("Client hors contrat : aucun engagement de délai")
+        raisons.append(aucun())
     if job["type"] == "depannage" and not formule:
-        raisons.append(f"Contrat {contrat['formule']} non actif ({contrat['statut']}) : aucun engagement de délai" if contrat else "Client hors contrat : aucun engagement de délai")
+        raisons.append(aucun())
     depasse = retard_h is not None and retard_h > 0
     p = int(job["priorite"][1])
     if depasse:
@@ -80,5 +90,5 @@ def niveau_demande(contrat):
     if formule:
         mode, lim = ENGAGEMENT[formule]
         return {"formule": formule, "niveau": "Haute" if formule in ("Premium", "Confort") else "Normale",
-                "raisons": [f"Contrat {formule} actif : engagement {lim} h {mode if mode == 'ouvrées' else 'calendaires'}".strip()]}
-    return {"formule": None, "niveau": "Normale", "raisons": ["Client sans contrat actif : aucun engagement de délai"]}
+                "raisons": [t(f"Contrat {formule} actif : engagement {lim} h {mode}", f"{formule} contract active: {lim} {_mode(mode)} hours commitment")]}
+    return {"formule": None, "niveau": "Normale", "raisons": [t("Client sans contrat actif : aucun engagement de délai", "Customer without an active contract: no delay commitment")]}

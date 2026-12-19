@@ -2,6 +2,8 @@
 Déterministe : aucun appel IA, chaque proposition porte sa fréquence."""
 from collections import Counter
 
+from .i18n import t
+
 AGENCES = ("Gennevilliers", "Vénissieux")
 
 
@@ -62,17 +64,17 @@ class Stocks:
         autre = next(a for a in AGENCES if a != agence)
         o = []
         if self.veh.get((technicien, ref), 0) > 0:
-            o.append({"niveau": 1, "lieu": "Camion du technicien", "qui": self.nom.get(technicien), "cle": ("veh", technicien, ref), "agence": agence, "risque": "low"})
+            o.append({"niveau": 1, "lieu": t("Camion du technicien", "Technician's van"), "qui": self.nom.get(technicien), "cle": ("veh", technicien, ref), "agence": agence, "risque": "low"})
         if self.mag.get((ref, agence), 0) > 0:
-            o.append({"niveau": 2, "lieu": f"Magasin {agence}", "qui": None, "cle": ("mag", agence, ref), "agence": agence, "risque": "low"})
-        for t in self.veh_ref.get(ref, []):
-            if self.veh[(t, ref)] > 0 and t != technicien and self.site.get(t) == agence:
-                o.append({"niveau": 3, "lieu": "Camion d'un collègue (même agence)", "qui": self.nom.get(t), "cle": ("veh", t, ref), "agence": agence, "risque": "medium"})
+            o.append({"niveau": 2, "lieu": t(f"Magasin {agence}", f"{agence} store"), "qui": None, "cle": ("mag", agence, ref), "agence": agence, "risque": "low"})
+        for tv in self.veh_ref.get(ref, []):
+            if self.veh[(tv, ref)] > 0 and tv != technicien and self.site.get(tv) == agence:
+                o.append({"niveau": 3, "lieu": t("Camion d'un collègue (même agence)", "A colleague's van (same branch)"), "qui": self.nom.get(tv), "cle": ("veh", tv, ref), "agence": agence, "risque": "medium"})
         if self.mag.get((ref, autre), 0) > 0:
-            o.append({"niveau": 4, "lieu": f"Magasin {autre} (autre agence)", "qui": None, "cle": ("mag", autre, ref), "agence": autre, "risque": "high"})
-        for t in self.veh_ref.get(ref, []):
-            if self.veh[(t, ref)] > 0 and self.site.get(t) == autre:
-                o.append({"niveau": 4, "lieu": f"Camion d'un technicien de {autre} (autre agence)", "qui": self.nom.get(t), "cle": ("veh", t, ref), "agence": autre, "risque": "high"})
+            o.append({"niveau": 4, "lieu": t(f"Magasin {autre} (autre agence)", f"{autre} store (other branch)"), "qui": None, "cle": ("mag", autre, ref), "agence": autre, "risque": "high"})
+        for tv in self.veh_ref.get(ref, []):
+            if self.veh[(tv, ref)] > 0 and self.site.get(tv) == autre:
+                o.append({"niveau": 4, "lieu": t(f"Camion d'un technicien de {autre} (autre agence)", f"Van of a {autre} technician (other branch)"), "qui": self.nom.get(tv), "cle": ("veh", tv, ref), "agence": autre, "risque": "high"})
         for x in o:
             c = x["cle"]
             x["quantite"] = self.mag.get((c[2], c[1])) if c[0] == "mag" else self.veh.get((c[1], c[2]))

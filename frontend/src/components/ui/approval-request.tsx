@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../i18n";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -89,7 +90,7 @@ export function ApprovalRequest({
   const from = reduce ? { opacity: 0 } : { opacity: 0, y: 6 };
   const to = { opacity: 1, y: 0 };
   const out = reduce ? { opacity: 0 } : { opacity: 0, y: -6 };
-  const result = status === "approved" ? "Déblocage validé" : status === "always" ? "Toujours autorisé" : status === "denied" ? "Refusé" : "";
+  const result = status === "approved" ? t("Déblocage validé", "Release approved") : status === "always" ? t("Toujours autorisé", "Always allowed") : status === "denied" ? t("Refusé", "Refused") : "";
   // The pressed button unmounts with the pending row: focus moves to the result line (only after a click here).
   const decided = useRef(false);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -110,7 +111,7 @@ export function ApprovalRequest({
       className={`h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm ${high ? "bg-danger-soft text-danger" : "bg-muted text-fg-muted"} ${place}`}
     >
       {high ? <TriangleAlert size={16} strokeWidth={1.5} /> : <ShieldCheck size={16} strokeWidth={1.5} />}
-      {high ? "Risque élevé" : "Risque faible"}
+      {high ? t("Risque élevé", "High risk") : t("Risque faible", "Low risk")}
     </span>
   );
 
@@ -189,11 +190,11 @@ export function ApprovalRequest({
                   onDeny?.();
                 }}
               >
-                Refuser
+                {t('Refuser', 'Refuse')}
               </button>
               {allowAlways && !high && (
                 <button type="button" className={secondary} onClick={() => approve("always")}>
-                  Toujours autoriser
+                  {t('Toujours autoriser', 'Always allow')}
                 </button>
               )}
               <button
@@ -202,7 +203,7 @@ export function ApprovalRequest({
                 className={primary}
                 style={{ backgroundImage: "var(--grad-primary)" }}
               >
-                Valider le déblocage
+                {t('Valider le déblocage', 'Approve release')}
               </button>
             </motion.div>
           ) : (
