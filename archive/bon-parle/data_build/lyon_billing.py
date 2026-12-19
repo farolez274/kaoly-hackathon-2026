@@ -1,7 +1,7 @@
 import duckdb, pandas as pd, numpy as np, math
 pd.set_option("display.width", 250); pd.set_option("display.max_columns", 30)
 import pathlib
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[3]  # archive/bon-parle/data_build/ -> racine
 con = duckdb.connect(str(ROOT / "data_build" / "work.duckdb"), read_only=True)
 I = con.execute("select * from int_ly").df()
 F = con.execute("select * from fac_ly where nature='INTERVENTION'").df()

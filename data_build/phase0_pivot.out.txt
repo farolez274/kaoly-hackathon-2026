@@ -1,0 +1,210 @@
+
+=== 1. Appels/an, durée moyenne, appels « statut » (motif suivi_intervention)
+select count(*)/2 appels_an,
+  round(avg(duree_s) filter(decroche='oui')) duree_moy_s_decroches,
+  count(*) filter(motif='suivi_intervention')/2 statut_an,
+  round(avg(duree_s) filter(decroche='oui' and motif='suivi_intervention')) duree_moy_statut_s,
+  round(sum(duree_s) filter(motif='suivi_intervention')/2/3600.0) heures_statut_an,
+  round(100.0*count(*) filter(motif='suivi_intervention')/count(*),1) pct_statut,
+  round(100.0*count(*) filter(motif is null)/count(*),1) pct_motif_vide
+from appels
+---
+ appels_an  duree_moy_s_decroches  statut_an  duree_moy_statut_s  heures_statut_an  pct_statut  pct_motif_vide
+   46556.5                  178.0     8763.5               178.0             377.0        18.8            30.2
+
+=== 1b. Appels SAV seulement (files SAV IDF + SAV Lyon)
+select count(*)/2 appels_an, round(avg(duree_s) filter(decroche='oui')) duree_moy_s,
+ count(*) filter(motif='suivi_intervention')/2 statut_an,
+ round(sum(duree_s) filter(motif='suivi_intervention')/2/3600.0) heures_statut_an,
+ round(100.0*count(*) filter(motif='suivi_intervention')/count(*),1) pct_statut
+from appels where file like 'SAV%'
+---
+ appels_an  duree_moy_s  statut_an  heures_statut_an  pct_statut
+   42128.5        178.0     8763.5             377.0        20.8
+
+=== 1c. Reconnaissance du client par le numéro (client_ref vide)
+select round(100.0*count(*) filter(client_ref is null)/count(*),1) pct_client_ref_vide,
+ round(100.0*count(*) filter(client_ref is null and decroche='oui')/count(*) filter(decroche='oui'),1) pct_vide_parmi_decroches from appels
+---
+ pct_client_ref_vide  pct_vide_parmi_decroches
+                42.5                      42.4
+
+=== 2. Appels perdus (decroche='non') : lundi 8-10 h vs reste
+select case when dayofweek(date_heure)=1 and hour(date_heure) in (8,9) then 'lundi 8-10h' else 'reste' end creneau,
+ count(*) appels, count(*) filter(decroche='non') perdus,
+ round(100.0*count(*) filter(decroche='non')/count(*),1) pct_perdus
+from appels group by 1 order by 1
+---
+    creneau  appels  perdus  pct_perdus
+lundi 8-10h    4141    1329        32.1
+      reste   88972   12466        14.0
+
+=== 2b. Idem, files SAV uniquement + total perdus/an
+select case when dayofweek(date_heure)=1 and hour(date_heure) in (8,9) then 'lundi 8-10h' else 'reste' end creneau,
+ count(*) appels, count(*) filter(decroche='non') perdus,
+ round(100.0*count(*) filter(decroche='non')/count(*),1) pct_perdus,
+ count(*) filter(decroche='non')/2 perdus_par_an
+from appels where file like 'SAV%' group by 1 order by 1
+---
+    creneau  appels  perdus  pct_perdus  perdus_par_an
+lundi 8-10h    3851    1239        32.2          619.5
+      reste   80406   11361        14.1         5680.5
+
+=== 2c. Perdus/an toutes files
+select count(*) filter(decroche='non')/2 perdus_an, round(100.0*count(*) filter(decroche='non')/count(*),1) pct from appels
+---
+ perdus_an  pct
+    6897.5 14.8
+
+=== 3. Appels SAV perdus → proxy de client perdu × valeur d'un dépannage
+with num as (select numero_appelant, any_value(client_ref) cr from appels where client_ref is not null group by 1),
+lost as (select a.*, coalesce(a.client_ref, n.cr) cli, row_number() over() id from appels a left join num n using(numero_appelant)
+         where a.file like 'SAV%' and a.decroche='non'),
+dem as (select client_ref, date_demande d from int_idf union all select client_ref, date_demande from int_ly),
+x as (select l.id, l.cli,
+  exists(select 1 from appels b where b.numero_appelant=l.numero_appelant and b.decroche='oui'
+         and b.date_heure>l.date_heure and b.date_heure<=l.date_heure+interval 48 hour) rappel48,
+  exists(select 1 from dem d where d.client_ref=l.cli and d.d>=l.date_heure and d.d<=l.date_heure+interval 30 day) interv30
+  from lost l)
+select count(*) perdus_sav, count(*) filter(cli is not null) identifies,
+ count(*) filter(not rappel48) sans_rappel_48h,
+ count(*) filter(not rappel48 and not interv30) sans_rappel_ni_interv_30j,
+ count(*) filter(not rappel48 and not interv30 and cli is not null) idem_client_identifie,
+ round(count(*) filter(not rappel48 and not interv30)/2.0) par_an
+from x
+---
+ perdus_sav  identifies  sans_rappel_48h  sans_rappel_ni_interv_30j  idem_client_identifie  par_an
+      12600       12129             3980                       1960                   1490   980.0
+
+=== 3b. Valeur moyenne d'un dépannage (factures nature='intervention', IDF ; Lyon ci-dessous)
+select 'IDF intervention' src, round(avg(montant_ht)) ht_moyen, count(*) n from fac_idf where nature='intervention'
+union all select 'IDF reparation', round(avg(montant_ht)), count(*) from fac_idf where nature='reparation'
+union all select 'Lyon '||nature, round(avg(montant_ht)), count(*) from fac_ly group by nature
+---
+                src  ht_moyen     n
+   IDF intervention     233.0 28206
+     IDF reparation    2074.0   205
+    Lyon REPARATION    1962.0    64
+       Lyon CONTRAT    1375.0   617
+  Lyon INSTALLATION   15577.0   125
+       Lyon ACOMPTE    6676.0   125
+  Lyon INTERVENTION     203.0  8623
+Lyon VENTE_MATERIEL    5834.0   107
+
+=== 4. Revisites/an et heures (trajet + site) — IDF type='revisite'
+select count(*)/2 revisites_an, round(sum(trajet_min+duree_sur_site_min)/60.0/2) heures_an,
+ round(sum(trajet_min)/60.0/2) h_trajet_an, round(sum(duree_sur_site_min)/60.0/2) h_site_an,
+ round(100.0*count(*)/(select count(*) from int_idf),1) pct_des_interventions from int_idf where type='revisite'
+---
+ revisites_an  heures_an  h_trajet_an  h_site_an  pct_des_interventions
+       4239.5     7244.0       3396.0     3848.0                   20.5
+
+=== 4b. Lyon : bons de type RETOUR (pas de trajet dans EBP : durée sur site seulement)
+select count(*)/2 retours_an, round(sum(duree_min)/60.0/2) heures_site_an from int_ly where type='RETOUR'
+---
+ retours_an  heures_site_an
+     1355.0          1277.0
+
+=== 4c. Premier passage : interventions IDF qui finissent en 'piece_a_commander'
+select count(*)/2 par_an, round(100.0*count(*)/(select count(*) from int_idf where type in ('depannage','revisite')),1) pct_des_depannages_revisites
+from int_idf where resultat='piece_a_commander'
+---
+ par_an  pct_des_depannages_revisites
+ 3206.5                          19.0
+
+=== 4d. Délai médian pièce à commander → revisite (jours, IDF, via intervention_origine)
+select count(*) n, round(median(date_diff('minute', o.debut_intervention, r.debut_intervention)/1440.0),1) mediane_j,
+ round(avg(date_diff('minute', o.debut_intervention, r.debut_intervention)/1440.0),1) moyenne_j,
+ round(quantile_cont(date_diff('minute', o.debut_intervention, r.debut_intervention)/1440.0,0.9),1) p90_j
+from int_idf r join int_idf o on o.intervention_id=r.intervention_origine
+where r.type='revisite' and o.resultat='piece_a_commander'
+---
+   n  mediane_j  moyenne_j  p90_j
+4011        4.1        5.4   11.1
+
+=== 5. Les 43 jobs en attente de pièce : où est la pièce ?
+with j as (select p.*, s.site from planif p left join salaries s on s.matricule=p.technicien where statut='en_attente_piece')
+select j.planif_id, j.date_prevue, j.agence, j.priorite, j.client_nom, j.technicien, j.piece_attendue,
+ coalesce(sv.quantite,0) dans_camion_du_tech,
+ case when j.agence='Gennevilliers' then m.stock_gennevilliers else m.stock_venissieux end mag_agence,
+ case when j.agence='Gennevilliers' then m.stock_venissieux else m.stock_gennevilliers end mag_autre_agence,
+ (select coalesce(sum(v.quantite),0) from stock_veh v join salaries s2 on s2.matricule=v.technicien
+   where v.ref=j.piece_attendue and v.technicien<>j.technicien and s2.site=j.agence) camions_collegues_meme_agence,
+ case when coalesce(sv.quantite,0)>0 then '1 camion du technicien'
+  when (case when j.agence='Gennevilliers' then m.stock_gennevilliers else m.stock_venissieux end)>0 then '2 magasin de l''agence'
+  when exists(select 1 from stock_veh v join salaries s2 on s2.matricule=v.technicien where v.ref=j.piece_attendue and v.quantite>0 and s2.site=j.agence and v.technicien<>j.technicien) then '3 camion d''un collègue (même agence)'
+  when (case when j.agence='Gennevilliers' then m.stock_venissieux else m.stock_gennevilliers end)>0 then '4 magasin de l''autre agence'
+  else '5 nulle part (à commander)' end ou
+from j left join stock_mag m on m.ref=j.piece_attendue left join stock_veh sv on sv.ref=j.piece_attendue and sv.technicien=j.technicien
+order by ou, date_prevue
+---
+     planif_id date_prevue        agence priorite                              client_nom technicien piece_attendue  dans_camion_du_tech  mag_agence  mag_autre_agence  camions_collegues_meme_agence                                   ou
+PLAN-2026-0037  2026-12-03 Gennevilliers       P2                      La Rital Centre 81       E067  VEVAP-POL-100                    0           5                 0                            1.0                2 magasin de l'agence
+PLAN-2026-0078  2026-12-04 Gennevilliers       P1                        L'Auberge Saigon       E048  VEVAP-INO-121                    0           1                 0                            0.0                2 magasin de l'agence
+PLAN-2026-0076  2026-12-04 Gennevilliers       P3                       Le Gourmand II 72       E048  REGUL-KAL-100                    0           3                 0                            1.0                2 magasin de l'agence
+PLAN-2026-0065  2026-12-04 Gennevilliers       P1                 Le Pain Vasseur Nord 50       E062  VEVAP-KAL-100                    0          13                 0                            1.0                2 magasin de l'agence
+PLAN-2026-0053  2026-12-04 Gennevilliers       P2          Self EHPAD Les Tilleuls Bis 46       E091  REGUL-POL-100                    0           3                 0                            0.0                2 magasin de l'agence
+PLAN-2026-0071  2026-12-04 Gennevilliers       P2                Le de l'Église Centre 72       E065  POMPE-INO-100                    0           5                 0                            0.0                2 magasin de l'agence
+PLAN-2026-0058  2026-12-04 Gennevilliers       P2           Maison Saveurs d'Orient II 29       E052  POMPE-GLA-100                    0          12                 0                            0.0                2 magasin de l'agence
+PLAN-2026-0002  2026-12-04 Gennevilliers       P1                 Self Campus Nord Sud 28       E070  REGUL-KAL-100                    0           3                 0                            1.0                2 magasin de l'agence
+PLAN-2026-0007  2026-12-04 Gennevilliers       P1                 Épicerie Express Bis 96       E052  VEVAP-KAL-100                    0          13                 0                            1.0                2 magasin de l'agence
+PLAN-2026-0042  2026-12-05 Gennevilliers       P2     Cuisine centrale Hôpital Sud Bis 44       E078  VCOND-GLA-100                    0           4                 2                            0.0                2 magasin de l'agence
+PLAN-2026-0051  2026-12-05 Gennevilliers       P3                    Wok & Roll Paris-19e       E065  JOINT-UNI-142                    0           3                 0                            1.0                2 magasin de l'agence
+PLAN-2026-0014  2026-12-05 Gennevilliers       P1             Au Fournil de Lucie Gare 43       E078  CONTA-UNI-149                    0           2                 0                            0.0                2 magasin de l'agence
+PLAN-2026-0005  2026-12-05 Gennevilliers       P3              Pizzeria Fratelli Paris-2e       E077  JOINT-UNI-170                    0           3                 0                            0.0                2 magasin de l'agence
+PLAN-2026-0038  2026-12-05    Vénissieux       P2           Laboratoire Fine Bouche II 35       E106  GENVA-KAL-100                    0           1                 2                            0.0                2 magasin de l'agence
+PLAN-2026-0017  2026-12-05 Gennevilliers       P3                   Hôtel Ambre Centre 83       E051  ELECV-INO-100                    0          10                 0                            0.0                2 magasin de l'agence
+PLAN-2026-0018  2026-12-03 Gennevilliers       P1                Le Bistrot Sakura Sud 95       E051  GENVA-THE-114                    0           0                 0                            1.0 3 camion d'un collègue (même agence)
+PLAN-2026-0077  2026-12-03 Gennevilliers       P2             Le Bistrot Sakura Centre 64       E084  ELECV-GLA-114                    0           0                 0                            1.0 3 camion d'un collègue (même agence)
+PLAN-2026-0047  2026-12-03 Gennevilliers       P1                        La Olivier II 62       E091  GENVA-VUL-100                    0           0                 0                            2.0 3 camion d'un collègue (même agence)
+PLAN-2026-0036  2026-12-04 Gennevilliers       P3               Le Petit Le Rostand II 57       E049  ELECV-VUL-100                    0           0                 0                            1.0 3 camion d'un collègue (même agence)
+PLAN-2026-0011  2026-12-05 Gennevilliers       P2                Café Le Terminus Nord 85       E061  CONTA-UNI-100                    0           0                 0                           55.0 3 camion d'un collègue (même agence)
+PLAN-2026-0050  2026-12-05 Gennevilliers       P3            Snack Burger Station Gare 37       E077  ELECV-POL-142                    0           0                 0                            1.0 3 camion d'un collègue (même agence)
+PLAN-2026-0067  2026-12-05 Gennevilliers       P1           Brasserie Le Lutèce Centre 85       E065   COMP-FRI-100                    0           0                 0                            1.0 3 camion d'un collègue (même agence)
+PLAN-2026-0094  2026-12-05 Gennevilliers       P1                     Sushi Kumo Nanterre       E051  REGUL-VUL-107                    0           0                 0                            1.0 3 camion d'un collègue (même agence)
+PLAN-2026-0072  2026-12-03 Gennevilliers       P2                         L'Atelier Mamma       E087  VCOND-FRI-100                    0           0                 1                            0.0          4 magasin de l'autre agence
+PLAN-2026-0054  2026-12-03    Vénissieux       P2              Le Zinc du Théâtre Nord 43       E093   COMP-INO-100                    0           0                14                            0.0          4 magasin de l'autre agence
+PLAN-2026-0089  2026-12-04 Gennevilliers       P1             Le Zinc Le Terminus Nord 70       E052  REGUL-GLA-100                    0           0                 2                            0.0          4 magasin de l'autre agence
+PLAN-2026-0024  2026-12-04 Gennevilliers       P1      Épicerie des Quatre Saisons Sud 78       E072  REGUL-GLA-100                    0           0                 2                            0.0          4 magasin de l'autre agence
+PLAN-2026-0001  2026-12-04    Vénissieux       P2           Self Lycée Jean Moulin Sud 20       E101  REGUL-KAL-100                    0           0                 3                            0.0          4 magasin de l'autre agence
+PLAN-2026-0040  2026-12-04 Gennevilliers       P2                 Le Bistrot de Lili II 6       E087  REGUL-GLA-100                    0           0                 2                            0.0          4 magasin de l'autre agence
+PLAN-2026-0009  2026-12-05 Gennevilliers       P2       Cantine Résidence Bleue Centre 99       E054  REGUL-GLA-100                    0           0                 2                            0.0          4 magasin de l'autre agence
+PLAN-2026-0025  2026-12-03 Gennevilliers       P1                     Maison Doré Nord 62       E082  REGUL-INO-100                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0085  2026-12-03 Gennevilliers       P1          Self EHPAD Les Tilleuls Bis 46       E081  REGUL-INO-100                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0043  2026-12-03 Gennevilliers       P2               L'Atelier Pierrot Nord 28       E068  ELECV-KAL-100                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0080  2026-12-03    Vénissieux       P1                   Hôtels Ondine Lyon-3e       E098  POMPE-INO-135                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0092  2026-12-04 Gennevilliers       P2                  Resto'Campus Paris-13e       E070  VCOND-FRI-149                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0079  2026-12-04 Gennevilliers       P1     Restaurant d'entreprise Hôpital Sud       E073  REGUL-INO-100                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0022  2026-12-04 Gennevilliers       P1                     Maison Picard II 39       E049  VCOND-KAL-128                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0004  2026-12-04    Vénissieux       P3          Brasserie de la Mairie Nord 77       E092  MOTEX-KAL-114                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0095  2026-12-04 Gennevilliers       P2                    Bar Le Royal Gare 11       E080  FILTR-UNI-142                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0039  2026-12-04 Gennevilliers       P2                  Brasserie de la Mairie       E059  POMPE-INO-135                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0075  2026-12-05 Gennevilliers       P1 Cuisine centrale Collège Pasteur Sud 99       E078  CONTA-UNI-156                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0015  2026-12-05 Gennevilliers       P2               La Table Sakura Centre 53       E051  RESIS-KAL-100                    0           0                 0                            0.0           5 nulle part (à commander)
+PLAN-2026-0088  2026-12-05    Vénissieux       P3              Supérette Coop Vert Bis 25       E098  ELECV-GLA-100                    0           0                 0                            0.0           5 nulle part (à commander)
+
+Résumé :
+ou
+2 magasin de l'agence                   15
+3 camion d'un collègue (même agence)     8
+4 magasin de l'autre agence              7
+5 nulle part (à commander)              13
+
+=== 6. Précision prédiction famille de pièce (train 5581 lignes ≤ 2026-06-22, test 1861 lignes)
+type+marque : top-1 30.3%  top-3 63.7%   |  type seul : top-1 31.1%  top-3 63.5%
+référence (famille la plus fréquente partout) : top-1 15.8%  top-3 34.7%
+                                n   top1   top3
+typ                                            
+Armoire réfrigérée            290  0.176  0.507
+Machine à glaçons             260  0.477  0.919
+Vitrine réfrigérée            253  0.217  0.597
+Chambre froide positive       183  0.202  0.421
+Lave-vaisselle à capot        180  0.339  0.639
+Chambre froide négative       154  0.175  0.435
+Saladette / table réfrigérée  139  0.237  0.561
+Groupe de condensation        122  0.320  0.721
+Four mixte                    115  0.435  0.817
+Cellule de refroidissement     91  0.231  0.615
+Fourneau / plaque              45  1.000  1.000
+Hotte d'extraction             29  0.690  0.966
+familles : ['BRAS', 'CHARN', 'COMP', 'CONDO', 'CONTA', 'DETEN', 'ELECV', 'FILTR', 'FLUID', 'GENVA', 'JOINT', 'MOTEX', 'POMPE', 'REGUL', 'RESIS', 'SONDE', 'SURCH', 'VCOND', 'VEVAP']

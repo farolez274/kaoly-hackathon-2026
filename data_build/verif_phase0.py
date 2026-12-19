@@ -1,5 +1,5 @@
 """Phase 0 — vérification des chiffres clés du rapport contre data/.
-Prérequis : python data_build/normalize.py && python data_build/lyon_billing.py
+Prérequis : python data_build/normalize.py && python archive/bon-parle/data_build/lyon_billing.py
 Date de référence du jeu de données : 2026-12-01 (dernier e-mail / planning live)."""
 import pathlib, duckdb, pandas as pd
 pd.set_option("display.width", 250); pd.set_option("display.max_columns", 30)
